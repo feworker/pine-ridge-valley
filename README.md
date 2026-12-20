@@ -2,12 +2,15 @@
 
 线上页面 `https://debugport-12345-v1-g8zzp1y6-agrh4hsbjf7r5kztnf4nrxmm2m.cn-north.ai-sandbox-boe.byted.org/` 的本地复刻。
 
+在线试玩（仅单人）：<https://feworker.github.io/pine-ridge-valley/>，源码在 <https://github.com/feworker/pine-ridge-valley>。
+
 这是一个 three.js r160 坦克对战网页。当前发布版由 `index.html` + `assets/` 组成：游戏代码约 1.5 MB，431 个贴图、图标和音频文件按内容哈希独立存放，另有 1 个工坊环境二进制文件。`reference/index.original.html` 是 42.5 MB 的单文件原版，所有素材以 base64 内嵌；`server.js` 是 Node 房间服务。
 
 ## 怎么用
 
 | 场景 | 做法 |
 | --- | --- |
+| 在线试玩（仅单人） | 打开 <https://feworker.github.io/pine-ridge-valley/> |
 | 车库选车 + 单人出击（推荐） | `node scripts/staticserve.mjs`，打开 <http://127.0.0.1:12481/> |
 | 自定义静态端口 | `node scripts/staticserve.mjs --port 8080`，打开 <http://127.0.0.1:8080/> |
 | 联机房间（2–6 辆） | `node server.js`，打开 <http://localhost:12345/>；换端口用 `PORT=8080 node server.js` |
@@ -16,7 +19,7 @@
 
 多文件版本**不能直接从 `file://` 打开**：Chrome 会阻止本地图片作为 WebGL 纹理。页面会在载入画面显示 HTTP 启动提示，不会黑屏。
 
-静态 HTTP 托管没有 WebSocket 房间服务，单人模式不受影响；房间面板仍保留，创建或加入失败时会提示运行 `node server.js`。
+静态 HTTP 托管（包括 GitHub Pages）没有 WebSocket 房间服务，只能单人游玩；房间面板仍保留，创建或加入失败时会提示运行 `node server.js`。
 
 `server.js` 由房间服务分支维护，提供页面、`/assets/`、`/health` 和 `/room` WebSocket。带内容哈希的资源使用一年 `immutable` 缓存；`index.html` 使用协商缓存。
 
@@ -112,6 +115,7 @@ node scripts/prompts.mjs --url http://127.0.0.1:12481/
 
 # 5. 三客户端房间同步、开火与输入包统计
 node scripts/roomcheck.mjs --port 12480
+node scripts/servercheck.mjs
 
 # 6. 首屏时间、JS 堆和传输量
 node scripts/measure.mjs --url http://127.0.0.1:12481/ --tag multi-final
@@ -127,7 +131,7 @@ node scripts/measure.mjs --url http://127.0.0.1:12481/ --tag multi-final
 index.html                  构建生成的 HTTP 页面（不要手工编辑）
 assets/                     431 个哈希资源 + 工坊 .bin + manifest.json
 reference/index.original.html  不可修改的单文件原版
-server.js                   原始 Node 房间服务（本任务未修改）
+server.js                   Node 房间与静态服务（页面、/assets/、/health、/room）
 scripts/build.mjs           从原版生成多文件页面和资源
 scripts/staticserve.mjs     无依赖静态 HTTP 服务
 scripts/extract-server.mjs  从原版/生成页面提取房间服务代码
@@ -136,6 +140,7 @@ scripts/selfcheck.mjs       单人流程与四张截图
 scripts/traverse.mjs        车辆、地图、语言、战斗和全资源遍历
 scripts/prompts.mjs         file:// 与联机失败提示检查
 scripts/roomcheck.mjs       房间同步、开火和输入包检查
+scripts/servercheck.mjs     服务端静态、缓存、压缩、建房和按需地图检查
 scripts/measure.mjs         首屏性能测量
 scripts/imgdiff.mjs         截图逐像素比较
 shots/                      自检输出（不提交）

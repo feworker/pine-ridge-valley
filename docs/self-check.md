@@ -7,7 +7,7 @@
 - `reference/index.original.html` 始终为 42,508,432 字节，SHA-256 `5b9b2a31eeff51ce6a7883a2b2bfc11696139b70391032f6b8193e4fab0b826b`。
 - 连续运行两次 `node scripts/build.mjs`，`index.html`、431 个 data URI 资源、1 个工坊 `.bin` 和 `manifest.json` 的文件列表及 SHA-256 完全一致。
 - 生成的 `index.html` 为 1,546,050 字节；data URI 数量为 0。`assets/manifest.json` 记录 432 个文件（431 个 data URI + 1 个普通 base64 工坊数据块），解码后共 30,725,922 字节。
-- 资源文件名是 `内容哈希前 16 位.扩展名`，符合新服务端 `(?:^|-)[A-Za-z0-9_-]{8,}\.[^/]+$` 的 immutable 缓存判断；实测 `.bin` 响应为 `Cache-Control: public, max-age=31536000, immutable`。
+- 资源文件名是 `内容哈希前 16 位.扩展名`，符合新服务端 `(?:^|-)[0-9a-f]{8,}\.[^/]+$` 的 immutable 缓存判断（只认十六进制哈希，`manifest.json` 这类固定名字每次协商）；实测 `.bin` 响应为 `Cache-Control: public, max-age=31536000, immutable`。
 - 收尾时已合并 `main`（`scripts/cdp.mjs` 阻止系统休眠）和 `feworker/server`（`server.js`、`scripts/servercheck.mjs`）。合并后本分支没有修改 `server.js` 或 `scripts/servercheck.mjs`。
 
 ### data URI 用途核对
@@ -74,6 +74,7 @@
 - 建房、邀请码自动填入、第三人填码加入、准备、开始和开火均成功；
 - 三端 `clockGap = 0`，A/C 最近快照位置差 `latestSnapshotGapAtoC = 0 m`；
 - 最终集成服务端这轮甲车 5 秒前进 66.25 m，队友丙车看到 65.72 m，采样差约 0.53 m；两端最近快照位置差仍为 0，时钟差为 0；
+- 并入 `main` 后的最终一轮：甲车前进 70.21 m，队友丙车看到 70.21 m，静止 5 秒 5 包，三页各 343 包，`problems` 为空；
 - 此前同一客户端与临时静态包装测得 68.53 / 68.48 m；三端约 6 FPS，快照处理平均 < 0.1 ms，最大 0.2 ms，约 20 Hz 快照；
 - 甲车开火后自身进入装填，队友收到开火事件；服务端日志只有启动行。
 
@@ -93,7 +94,16 @@
 - `file://…/index.html` 显示载入画面内的明确提示：多文件版本需通过 HTTP，或打开 `reference/index.original.html`；没有黑屏。
 - 静态服务上打开房间面板并创建房间，连接失败后保留面板并显示「无法连接房间服务；静态托管没有联机功能，请运行 node server.js 后通过该服务打开页面。」
 
-## 8. 已知问题与未验证部分
+## 8. 线上部署（GitHub Pages）
+
+- 公开仓库 `feworker/pine-ridge-valley`，`main` 根目录加 `.nojekyll` 原样发布，地址 `https://feworker.github.io/pine-ridge-valley/`。
+- 响应检查：`/` 与 `/index.html` 返回 200 `text/html`（gzip 后 560,424 字节）；贴图 `image/webp`、音频 `audio/mp3`、工坊 `.bin` `application/octet-stream`、`manifest.json` `application/json` 均返回 200 且类型正确；不存在的路径返回 404。GitHub Pages 对所有文件统一使用 `Cache-Control: max-age=600`，没有按内容哈希长缓存。
+- `node scripts/selfcheck.mjs --url https://feworker.github.io/pine-ridge-valley/ --tag pages` 通过，`problems` 为空。与同机 `file://…/reference/index.original.html` 的截图比较：车库 `meanAbs 0`、开战 `meanAbs 0`、行驶 11.88、开镜 4.37（原版两次互比为 20.0 和 9.0，属于帧时序波动）。
+- `node scripts/prompts.mjs --url https://feworker.github.io/pine-ridge-valley/` 通过：创建房间失败后保留面板并显示「无法连接房间服务；静态托管没有联机功能，请运行 node server.js 后通过该服务打开页面。」
+- 线上只有单人模式；联机需要在仓库目录运行 `node server.js`，再从该服务打开页面。
+- 仓库公开包含 `reference/index.original.html`（42.5 MB）和 `server.js`，都可以直接下载。
+
+## 9. 已知问题与未验证部分
 
 - 截图没有人工目检；一致性只依靠 `imgdiff.mjs`、页面状态和资源解码结果。
 - 只在软件渲染下运行，未验证真实显卡帧率、手感和后台预取对低端设备的影响；渲染质量参数未改。
@@ -102,3 +112,4 @@
 - 联机只验证三人房从建房到开火及新输入策略，没有验证完整对局、电脑玩家、换图和重连。
 - 首屏绝对耗时受并发 Chrome 影响，原版本次 17.1 秒与历史 12.3 秒存在环境波动；趋势和 JS 堆下降明确，但不应把单次差值当作稳定基准。
 - 按任务提示，首次多文件自检曾出现一次载入等待超时；定位为构建脚本自身的 gate 替换错误，修复后未再出现原因不明的 Node 事件循环停摆。
+- 线上页面只做了脚本检查（首屏流程、像素对比、提示），没有人工在真实浏览器里打开 GitHub Pages 游玩，也没有从其他网络或移动设备访问。
