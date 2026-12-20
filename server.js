@@ -105,7 +105,8 @@ async function serveStatic(req,res,pathname){
     return;
   }
   if(!entry){res.writeHead(404,{'Cache-Control':'no-store'});res.end();return}
-  const hashed=pathname.startsWith('/assets/')&&/(?:^|-)[A-Za-z0-9_-]{8,}\.[^/]+$/.test(pathname.slice(pathname.lastIndexOf('/')+1));
+  // 只有文件名带十六进制内容哈希的资源才允许长缓存；manifest.json 这类固定名字必须每次协商。
+  const hashed=pathname.startsWith('/assets/')&&/(?:^|-)[0-9a-f]{8,}\.[^/]+$/.test(pathname.slice(pathname.lastIndexOf('/')+1));
   const cacheControl=hashed?'public, max-age=31536000, immutable':'no-cache';
   const headers={
     'Content-Type':mimeTypes[path.extname(rel).toLowerCase()]||'application/octet-stream',
