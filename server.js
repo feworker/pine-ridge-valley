@@ -1,7 +1,128 @@
 // Node.js 18+ 房间服务。只读取本地发布文件的共享模块，网络只接收有限的 JSON 操作。
 'use strict';
 const fs=require('node:fs'), http=require('node:http'), crypto=require('node:crypto');
+const path=require('node:path'), zlib=require('node:zlib');
 const file=__dirname+'/index.html', html=fs.readFileSync(file,'utf8');
+const webRoot=fs.realpathSync(path.resolve(process.env.PRV_ROOT||__dirname));
+const mimeTypes={
+  '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
+  '.mjs':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8',
+  '.json':'application/json; charset=utf-8', '.txt':'text/plain; charset=utf-8',
+  '.map':'application/json; charset=utf-8', '.wasm':'application/wasm',
+  '.svg':'image/svg+xml', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg',
+  '.gif':'image/gif', '.webp':'image/webp', '.avif':'image/avif', '.ico':'image/x-icon',
+  '.mp3':'audio/mpeg', '.wav':'audio/wav', '.ogg':'audio/ogg', '.m4a':'audio/mp4',
+  '.aac':'audio/aac', '.flac':'audio/flac', '.mp4':'video/mp4', '.webm':'video/webm',
+  '.woff':'font/woff', '.woff2':'font/woff2', '.ttf':'font/ttf', '.otf':'font/otf'
+};
+const staticCache=new Map(), staticPending=new Map();
+const insideWebRoot=abs=>abs===webRoot||abs.startsWith(webRoot+path.sep);
+function compressAsync(data,method){
+  const options=method==='gzip'?{level:6}:{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:4}};
+  return new Promise((resolve,reject)=>zlib[method](data,options,(err,result)=>err?reject(err):resolve(result)));
+}
+async function loadStaticFile(abs){
+  let real;
+  try{real=await fs.promises.realpath(abs)}
+  catch(err){if(err.code==='ENOENT'||err.code==='ENOTDIR')return null;throw err}
+  if(!insideWebRoot(real)){const err=new Error('Forbidden');err.statusCode=403;throw err}
+  const stat=await fs.promises.stat(real);
+  if(!stat.isFile())return null;
+  if(staticCache.has(real))return staticCache.get(real);
+  if(staticPending.has(real))return staticPending.get(real);
+  const pending=(async()=>{
+    const data=await fs.promises.readFile(real);
+    const [gzip,brotli]=await Promise.all([compressAsync(data,'gzip'),compressAsync(data,'brotliCompress')]);
+    const entry={data,gzip,brotli,etag:`"${crypto.createHash('sha256').update(data).digest('base64url')}"`};
+    staticCache.set(real,entry);return entry;
+  })().finally(()=>staticPending.delete(real));
+  staticPending.set(real,pending);
+  return pending;
+}
+async function preloadStatic(){
+  await loadStaticFile(path.join(webRoot,'index.html'));
+  async function walk(dir){
+    let entries;
+    try{entries=await fs.promises.readdir(dir,{withFileTypes:true})}
+    catch(err){if(err.code==='ENOENT')return;throw err}
+    for(const entry of entries){
+      const abs=path.join(dir,entry.name);
+      if(entry.isDirectory())await walk(abs);
+      else if(entry.isFile())await loadStaticFile(abs);
+    }
+  }
+  await walk(path.join(webRoot,'assets'));
+}
+function parseRequestPath(url){
+  let value=(url||'/').split('?')[0];
+  try{
+    for(let i=0;i<4;i++){
+      const decoded=decodeURIComponent(value);
+      if(decoded===value)break;
+      value=decoded;
+    }
+  }catch{return {status:400}}
+  const parts=value.split('/');
+  if(value.includes('\0')||value.includes('\\')||parts.includes('..'))return {status:403};
+  return {pathname:value};
+}
+function acceptedEncoding(header){
+  const raw=String(header||'');
+  const qualities=new Map([['gzip',0],['br',0],['identity',1]]),seen=new Set();
+  let star=null;
+  for(const part of raw.split(',')){
+    const [name,...params]=part.trim().toLowerCase().split(';');
+    if(!name)continue;
+    let q=1;
+    for(const param of params){const [key,value]=param.trim().split('=');if(key==='q')q=Number(value)}
+    if(!Number.isFinite(q)||q<0||q>1)q=0;
+    if(name==='x-gzip'){qualities.set('gzip',q);seen.add('gzip')}
+    else if(name==='*')star=q;
+    else if(qualities.has(name)){qualities.set(name,q);seen.add(name)}
+  }
+  if(star!==null)for(const name of ['gzip','br','identity'])if(!seen.has(name))qualities.set(name,star);
+  let best=qualities.get('identity')>0?'identity':null,bestQ=qualities.get('identity');
+  for(const name of ['gzip','br']){
+    const q=qualities.get(name);
+    if(q>0&&q>=bestQ){best=name;bestQ=q}
+  }
+  return best;
+}
+async function serveStatic(req,res,pathname){
+  if(!['GET','HEAD'].includes(req.method)){res.writeHead(404);res.end();return}
+  let rel;
+  if(pathname==='/'||pathname==='/index.html')rel='index.html';
+  else if(pathname.startsWith('/assets/'))rel=pathname.slice(1);
+  else{res.writeHead(404,{'Cache-Control':'no-store'});res.end();return}
+  const abs=path.resolve(webRoot,rel);
+  if(!insideWebRoot(abs)){res.writeHead(403,{'Cache-Control':'no-store'});res.end();return}
+  let entry;
+  try{entry=await loadStaticFile(abs)}
+  catch(err){
+    const status=err.statusCode||500;
+    if(status===500)res.destroy();
+    else{res.writeHead(status,{'Cache-Control':'no-store'});res.end()}
+    return;
+  }
+  if(!entry){res.writeHead(404,{'Cache-Control':'no-store'});res.end();return}
+  const hashed=pathname.startsWith('/assets/')&&/(?:^|-)[A-Za-z0-9_-]{8,}\.[^/]+$/.test(pathname.slice(pathname.lastIndexOf('/')+1));
+  const cacheControl=hashed?'public, max-age=31536000, immutable':'no-cache';
+  const headers={
+    'Content-Type':mimeTypes[path.extname(rel).toLowerCase()]||'application/octet-stream',
+    'Cache-Control':cacheControl,'ETag':entry.etag,'Vary':'Accept-Encoding',
+    'X-Content-Type-Options':'nosniff'
+  };
+  const none=String(req.headers['if-none-match']||'').split(',').map(v=>v.trim());
+  if(none.includes('*')||none.includes(entry.etag)){
+    res.writeHead(304,{...headers,'Content-Length':0});res.end();return;
+  }
+  const encoding=acceptedEncoding(req.headers['accept-encoding']);
+  if(!encoding){res.writeHead(406,headers);res.end();return}
+  const data=encoding==='br'?entry.brotli:encoding==='gzip'?entry.gzip:entry.data;
+  if(encoding!=='identity')headers['Content-Encoding']=encoding;
+  headers['Content-Length']=data.length;
+  res.writeHead(200,headers);res.end(req.method==='HEAD'?undefined:data);
+}
 const WSS=(()=>{const module={exports:{}};
   /* ws v8.23.3
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
@@ -59,10 +180,18 @@ function hostGame(){
   };
   const broadcast=(room,packet)=>{for(const c of room.peers)send(c,packet)};
   const players=r=>r.peers.concat(r.bots);
-  const arenas=sites.map((m,id)=>arenaFactory(THREE,id,m,snapshot,finish));
+  const arenas=new Map(), traceMaps=process.env.PRV_TRACE_MAPS==='1';
+  const getArena=id=>{
+    if(!arenas.has(id)){
+      const t0=performance.now(),arena=arenaFactory(THREE,id,sites[id],snapshot,finish);
+      arenas.set(id,arena);
+      if(traceMaps)console.log(`arena built ${id} ${(performance.now()-t0).toFixed(1)}ms`);
+    }
+    return arenas.get(id);
+  };
   // 房间保留选图方式。-1 仅用于大厅，开战时才为本局抽取实际地图。
   const RANDOM_MAP=-1;
-  const validMap=id=>Number.isInteger(id)&&id>=RANDOM_MAP&&id<arenas.length;
+  const validMap=id=>Number.isInteger(id)&&id>=RANDOM_MAP&&id<sites.length;
   function lobby(r){
     return {op:'lobby',code:r.code,map:r.map,roster:players(r).map((c,i)=>({id:c.uid,team:i%2,nick:c.nick,car:c.car,ready:!!c.bot||c.ready,bot:!!c.bot}))};
   }
@@ -161,8 +290,8 @@ function hostGame(){
     else if(d.op==='ready')c.ready=!c.ready;
     else if(d.op==='start'){
       if(c!==r.peers[0]||players(r).length<2||!r.peers.slice(1).every(t=>t.ready))return error('至少需要两辆车，其他玩家准备后即可开始');
-      const map=r.map===RANDOM_MAP?crypto.randomInt(arenas.length):r.map;
-      const {spawnRing,Vehicle}=arenas[map],spawn=spawnRing(players(r).length),cars=[];
+      const map=r.map===RANDOM_MAP?crypto.randomInt(sites.length):r.map;
+      const {spawnRing,Vehicle}=getArena(map),spawn=spawnRing(players(r).length),cars=[];
       r.play={map,cars,fallen:new Set(),shells:[],events:[],waiting:true,deadline:performance.now()+25000,time:-3,frame:0,serial:0};
       const {roster}=lobby(r);
       players(r).forEach((p,i)=>{p.unit=new Vehicle(roster[i],spawn[i],cars);cars.push(p.unit)});
@@ -171,16 +300,14 @@ function hostGame(){
     broadcast(r,lobby(r));
   }
   const server=http.createServer((req,res)=>{
-    const route=req.url.split('?')[0];
-    if(!['GET','HEAD'].includes(req.method)||!['/','/index.html','/health'].includes(route)){
-      res.writeHead(404);res.end();return;
+    const parsed=parseRequestPath(req.url);
+    if(parsed.status){res.writeHead(parsed.status,{'Cache-Control':'no-store'});res.end();return}
+    if(parsed.pathname==='/health'){
+      if(!['GET','HEAD'].includes(req.method)){res.writeHead(404);res.end();return}
+      res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+      res.end(req.method==='HEAD'?undefined:'{"ok":true}');return;
     }
-    res.setHeader('Cache-Control','no-store');
-    res.setHeader('X-Content-Type-Options','nosniff');
-    if(route==='/health'){res.setHeader('Content-Type','application/json');res.end('{"ok":true}');return}
-    res.setHeader('Content-Type','text/html; charset=utf-8');
-    const src=fs.createReadStream(file);
-    src.on('error',()=>res.destroy());res.on('close',()=>src.destroy());src.pipe(res);
+    serveStatic(req,res,parsed.pathname).catch(()=>{if(!res.headersSent)res.destroy()});
   });
   const wss=new WSS({server,path:'/room',maxPayload:2048,perMessageDeflate:false});
   wss.on('connection',c=>{
@@ -205,11 +332,12 @@ function hostGame(){
   setInterval(()=>{
     const now=performance.now();debt+=min(.25,(now-prev)/1000);prev=now;
     while(debt>=1/60){
-      for(const r of rooms.values())if(r.play)arenas[r.play.map].step(r,1/60);
+      for(const r of rooms.values())if(r.play)getArena(r.play.map).step(r,1/60);
       debt-=1/60;
     }
   },12);
   server.listen(port,'0.0.0.0',()=>console.log('Pine Ridge HTTP + WebSocket',port));
+  preloadStatic().catch(err=>console.error('Static preload failed:',err.message));
 }
 
 
