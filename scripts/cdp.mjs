@@ -18,7 +18,13 @@ export async function launch({ width = 1600, height = 900 } = {}) {
     '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     'about:blank',
   ], { stdio: 'ignore' });
-  const close = () => { try { proc.kill('SIGKILL'); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+  // macOS 闲置时会进入系统睡眠，所有本地进程被冻结，headless Chrome 会卡在半路。
+  // 测试期间用 caffeinate 阻止系统休眠（只阻止系统休眠，不唤醒显示器）；没有 caffeinate 时照常运行。
+  const caf = process.platform === 'darwin' && existsSync('/usr/bin/caffeinate')
+    ? spawn('/usr/bin/caffeinate', ['-i', '-s', '-w', String(proc.pid)], { stdio: 'ignore' })
+    : null;
+  const close = () => { try { proc.kill('SIGKILL'); } catch {} try { caf?.kill(); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+  for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { close(); process.exit(sig === 'SIGINT' ? 130 : 143); });
   process.on('exit', close);
 
   const portFile = join(profile, 'DevToolsActivePort');
