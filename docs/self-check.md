@@ -7,7 +7,8 @@
 - `reference/index.original.html` 始终为 42,508,432 字节，SHA-256 `5b9b2a31eeff51ce6a7883a2b2bfc11696139b70391032f6b8193e4fab0b826b`。
 - 连续运行两次 `node scripts/build.mjs`，`index.html`、431 个 data URI 资源、1 个工坊 `.bin` 和 `manifest.json` 的文件列表及 SHA-256 完全一致。
 - 生成的 `index.html` 为 1,546,050 字节；data URI 数量为 0。`assets/manifest.json` 记录 432 个文件（431 个 data URI + 1 个普通 base64 工坊数据块），解码后共 30,725,922 字节。
-- `server.js` 未修改。其 SHA-256 在本次工作开始时为 `0103289e9c898a73e051b285dc45b891943ab7230183f824104ed254ac625691`。
+- 资源文件名是 `内容哈希前 16 位.扩展名`，符合新服务端 `(?:^|-)[A-Za-z0-9_-]{8,}\.[^/]+$` 的 immutable 缓存判断；实测 `.bin` 响应为 `Cache-Control: public, max-age=31536000, immutable`。
+- 收尾时已合并 `main`（`scripts/cdp.mjs` 阻止系统休眠）和 `feworker/server`（`server.js`、`scripts/servercheck.mjs`）。合并后本分支没有修改 `server.js` 或 `scripts/servercheck.mjs`。
 
 ### data URI 用途核对
 
@@ -30,7 +31,11 @@
 
 两次状态一致：默认 M4A4 远征、松岭山谷；前进约 10 秒后速度 14.44 km/h、HP 1250、3 友 3 敌、偏航 −0.138；开镜为 `true`，无弹窗。行驶和开镜差异低于原版两次互比，且速度、偏航、血量、车辆数、开镜状态一致，属于已知帧时序波动，不是缺资源造成的空白或贴图差异。
 
-## 3. 全资源与功能遍历
+## 3. 集成服务端复测
+
+合并后通过 `node server.js` 在 12482 端口运行多文件页面，再执行 `selfcheck.mjs`：`problems` 为空，车库和开战截图相对原版仍为 `meanAbs 0`，行驶状态（速度 14.44、偏航 −0.138、3 友 3 敌）和开镜状态一致。`node scripts/servercheck.mjs` 的 12 项检查全部通过，包括静态资源 MIME、gzip/Brotli、ETag/304、immutable 缓存、路径穿越防护、建房和按需地图构建。
+
+## 4. 全资源与功能遍历
 
 `node scripts/traverse.mjs --port 12481` 通过，`problems` 为空：
 
@@ -45,7 +50,7 @@
 
 说明：Chrome 的 Resource Timing 缓冲区在长时间遍历后会遗漏较早条目，因此最终“所有文件均请求”的判断使用页面内 fetch/图片请求账本，并与全部图片/音频实际解码成功互相印证；不能只看 Resource Timing 的条目总数。
 
-## 4. 首屏性能
+## 5. 首屏性能
 
 `node scripts/measure.mjs`，从导航开始到 `boot.hidden=true`，随后等待 1.5 秒采样。数值会受机器上其他 Chrome 进程和软件渲染负载影响，仅作同机参考。
 
@@ -62,16 +67,14 @@
 
 改善来自不再把约 40 MB base64 解析进 HTML/JS 字符串，以及不再启动时解码全部音效；没有降低地形、画质、阴影或后处理设置。
 
-## 5. 联机房间与输入包
+## 6. 联机房间与输入包
 
-`node scripts/roomcheck.mjs --port 12480` 通过，`problems` 为空。
-
-测试执行的是未修改的 `server.js` 源码；`scripts/roomtest-server.cjs` 只在测试进程的 HTTP 处理前增加 `/assets/` 静态文件服务。三页各用独立 headless Chrome。
+合并 `feworker/server` 后，`node scripts/roomcheck.mjs --port 12480` 直接启动新的 `server.js` 通过，`problems` 为空；没有使用临时副本或包装。另以 `PORT=12482 node server.js` 验证启动，`/health` 返回 `{"ok":true}`，`/assets/...bin` 返回 200 和 immutable 缓存头。三页各用独立 headless Chrome。
 
 - 建房、邀请码自动填入、第三人填码加入、准备、开始和开火均成功；
 - 三端 `clockGap = 0`，A/C 最近快照位置差 `latestSnapshotGapAtoC = 0 m`；
-- 甲车 5 秒前进 68.53 m，队友丙车看到 68.48 m，差约 0.05 m；
-- 三端约 6.0 / 6.5 / 6.0 FPS；快照处理平均 < 0.1 ms，最大 0.2 ms；约 20 Hz 快照；
+- 最终集成服务端这轮甲车 5 秒前进 66.25 m，队友丙车看到 65.72 m，采样差约 0.53 m；两端最近快照位置差仍为 0，时钟差为 0；
+- 此前同一客户端与临时静态包装测得 68.53 / 68.48 m；三端约 6 FPS，快照处理平均 < 0.1 ms，最大 0.2 ms，约 20 Hz 快照；
 - 甲车开火后自身进入装填，队友收到开火事件；服务端日志只有启动行。
 
 输入包统计：
@@ -79,20 +82,19 @@
 | 场景（甲车） | 本次发包 | 原版约 20 Hz 的推算量 |
 | --- | ---: | ---: |
 | 静止 5 秒 | 5 | 约 100 |
-| 行驶 5 秒（按下 W 后的增量） | 44 | 约 100 |
+| 行驶 5 秒（按下 W 后的增量） | 最终集成轮 51（此前一轮 44–49） | 约 100 |
 
 静止时约 1 包/秒；按下 W、松开、瞄准状态变化仍立即发送，因此行驶期间约 8.8 包/秒（软件渲染下事件/帧率较低，不是人为降频到固定 1 Hz）。服务端原有超过 110 条/秒的总消息限制和 1.1 秒无输入停车逻辑不需要修改。
 
-## 6. 两个提示
+## 7. 两个提示
 
 `node scripts/prompts.mjs --url http://127.0.0.1:12481/` 通过：
 
 - `file://…/index.html` 显示载入画面内的明确提示：多文件版本需通过 HTTP，或打开 `reference/index.original.html`；没有黑屏。
 - 静态服务上打开房间面板并创建房间，连接失败后保留面板并显示「无法连接房间服务；静态托管没有联机功能，请运行 node server.js 后通过该服务打开页面。」
 
-## 7. 已知问题与未验证部分
+## 8. 已知问题与未验证部分
 
-- **服务端静态路由尚需集成**：按任务要求没有修改 `server.js`。当前仓库这份 server 直接运行时不会返回 `/assets/*`；最终合并的服务端分支必须增加该路由。房间自检的测试包装不是生产服务改动。
 - 截图没有人工目检；一致性只依靠 `imgdiff.mjs`、页面状态和资源解码结果。
 - 只在软件渲染下运行，未验证真实显卡帧率、手感和后台预取对低端设备的影响；渲染质量参数未改。
 - 356 段音频只验证了请求和解码，没有实际监听，也没有逐句核对浏览器扬声器输出。

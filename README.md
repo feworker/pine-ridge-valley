@@ -10,7 +10,7 @@
 | --- | --- |
 | 车库选车 + 单人出击（推荐） | `node scripts/staticserve.mjs`，打开 <http://127.0.0.1:12481/> |
 | 自定义静态端口 | `node scripts/staticserve.mjs --port 8080`，打开 <http://127.0.0.1:8080/> |
-| 联机房间（2–6 辆） | 在集成 `/assets/` 静态路由的服务上运行 `node server.js`，或暂时使用 `node scripts/roomtest-server.cjs` 测试包装；默认端口 12345 |
+| 联机房间（2–6 辆） | `node server.js`，打开 <http://localhost:12345/>；换端口用 `PORT=8080 node server.js` |
 | 单文件原版 | 直接双击 `reference/index.original.html`，或通过 HTTP 打开 |
 | 邀请同伴 | 创建房间后复制邀请链接（`…/#room=123456`），对方打开后填呼号、点「加入房间」 |
 
@@ -18,7 +18,7 @@
 
 静态 HTTP 托管没有 WebSocket 房间服务，单人模式不受影响；房间面板仍保留，创建或加入失败时会提示运行 `node server.js`。
 
-> 集成注意：当前分支的 `server.js` 是未改动的原版，只发布 `/`、`/index.html` 和 `/health`。与多文件 `index.html` 一起部署时，需要由负责服务端的分支增加 `GET /assets/*` 静态文件路由。`scripts/roomtest-server.cjs` 只用于自检，它执行原始 `server.js` 源码并在测试进程中补上该路由，不会改写 `server.js`。
+`server.js` 由房间服务分支维护，提供页面、`/assets/`、`/health` 和 `/room` WebSocket。带内容哈希的资源使用一年 `immutable` 缓存；`index.html` 使用协商缓存。
 
 操作：`W` `A` `S` `D` 驾驶，鼠标瞄准，左键开火，右键锁定或解除目标，`Shift` 切换狙击镜（自行火炮为俯视），滚轮调整跟随距离，`Esc` 暂停，`M` 音效，`H` 帮助。
 
@@ -130,7 +130,6 @@ reference/index.original.html  不可修改的单文件原版
 server.js                   原始 Node 房间服务（本任务未修改）
 scripts/build.mjs           从原版生成多文件页面和资源
 scripts/staticserve.mjs     无依赖静态 HTTP 服务
-scripts/roomtest-server.cjs 自检用：给原始 server.js 测试进程补 /assets/
 scripts/extract-server.mjs  从原版/生成页面提取房间服务代码
 scripts/cdp.mjs             Chrome DevTools Protocol 小客户端
 scripts/selfcheck.mjs       单人流程与四张截图

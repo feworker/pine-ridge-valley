@@ -2,7 +2,7 @@
 // 检查服务端时钟、队友间的位置同步和开火事件，并截图。
 // 用法：node scripts/roomcheck.mjs [--port 12480] [--out shots] [--tag room]
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, sleep } from './cdp.mjs';
@@ -16,7 +16,7 @@ const tag = flag('tag', 'room');
 const base = `http://localhost:${port}/`;
 mkdirSync(outDir, { recursive: true });
 
-const serverScript = process.env.ROOM_SERVER || (existsSync(join(root, 'assets')) ? join(root, 'scripts/roomtest-server.cjs') : join(root, 'server.js'));
+const serverScript = process.env.ROOM_SERVER || join(root, 'server.js');
 const server = spawn(process.execPath, [serverScript, root], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
 let serverLog = '';
 server.stdout.on('data', d => { serverLog += d; });
