@@ -2,7 +2,7 @@
 // 检查服务端时钟、队友间的位置同步和开火事件，并截图。
 // 用法：node scripts/roomcheck.mjs [--port 12480] [--out shots] [--tag room]
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, sleep } from './cdp.mjs';
@@ -16,7 +16,8 @@ const tag = flag('tag', 'room');
 const base = `http://localhost:${port}/`;
 mkdirSync(outDir, { recursive: true });
 
-const server = spawn(process.execPath, [join(root, 'server.js')], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+const serverScript = process.env.ROOM_SERVER || (existsSync(join(root, 'assets')) ? join(root, 'scripts/roomtest-server.cjs') : join(root, 'server.js'));
+const server = spawn(process.execPath, [serverScript, root], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
 let serverLog = '';
 server.stdout.on('data', d => { serverLog += d; });
 server.stderr.on('data', d => { serverLog += d; });
@@ -89,6 +90,9 @@ try {
 
   const where = (page, uid) => page.evaluate(`(()=>{const t=tanks.find(t=>t.uid===${JSON.stringify(uid)});return {x:+t.x.toFixed(2),z:+t.z.toFixed(2),spotted:t.spotted,reload:+t.reload.toFixed(2),recoil:+t.recoil.toFixed(3),clock:+network.clock.toFixed(3),latest:t.destination&&{x:+t.destination.x.toFixed(2),z:+t.destination.z.toFixed(2)}}})()`);
   // 统计每个页面处理快照包的次数和耗时，用来区分"网络不同步"和"本机主线程忙不过来"
+  const inputWatch = page => page.evaluate(`(()=>{const s=network.socket,original=s.send.bind(s),d=window.__inputs={n:0,move:0,aim:0,shot:0,heartbeat:0};
+    s.send=data=>{try{const p=JSON.parse(data);if(p.op==='i'){d.n++;if(p.f||p.s)d.move++;if(p.shot)d.shot++;}}catch{}return original(data)};return d})()`);
+  const inputLoad = page => page.evaluate(`({...window.__inputs})`);
   const watch = page => page.evaluate(`(()=>{const s=network.socket,on=s.onmessage,d=window.__net={n:0,ms:0,max:0,last:0,gap:0};
     s.onmessage=e=>{const t0=performance.now();if(d.last)d.gap+=t0-d.last;d.last=t0;on(e);const dt=performance.now()-t0;d.n++;d.ms+=dt;if(dt>d.max)d.max=dt}})()`);
   const load = page => page.evaluate(`(()=>{const d=window.__net;return {packets:d.n,avgHandlerMs:+(d.ms/d.n).toFixed(1),maxHandlerMs:+d.max.toFixed(1),avgIntervalMs:+(d.gap/Math.max(1,d.n-1)).toFixed(1)}})()`);
@@ -100,9 +104,12 @@ try {
   for (const page of [A, B, C]) await resize(page, 480, 270);
   await sleep(2500);
   const before = { A: await where(A, aUid), C: await where(C, aUid) };
-  for (const page of [A, B, C]) await watch(page);
+  for (const page of [A, B, C]) { await watch(page); await inputWatch(page); }
+  await sleep(5000);
+  const stationaryInputs = await inputLoad(A);
   await A.key('rawKeyDown', 'KeyW');
   await sleep(5000);
+  const drivingInputs = await inputLoad(A);
   await A.key('keyUp', 'KeyW');
   await sleep(600);
   const after = { A: await where(A, aUid), C: await where(C, aUid), B: await where(B, aUid) };
@@ -119,6 +126,11 @@ try {
     clockGap: +Math.abs((await A.evaluate('network.clock')) - (await C.evaluate('network.clock'))).toFixed(3),
     fps: { A: await fps(A), B: await fps(B), C: await fps(C) },
     load: { A: await load(A), B: await load(B), C: await load(C) },
+    inputs: {
+      stationary5s: stationaryInputs,
+      driving5sTotal: drivingInputs,
+      driving5sDelta: Object.fromEntries(Object.entries(drivingInputs).map(([k, v]) => [k, v - stationaryInputs[k]])),
+    },
   };
   for (const page of [A, B, C]) await resize(page, 1600, 900);
   await sleep(1500);
