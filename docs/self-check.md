@@ -124,6 +124,7 @@
 - `node scripts/servercheck.mjs`：12/12 项通过，`ok=true`，首图按需构建约 108.9 ms。
 - `node scripts/roomcheck.mjs --port 12520`：退出码 0，`problems=[]`；三人大厅仍为 A/B/C 与 team 0/1/0，准备、开战、移动同步和开火成功；A 前进 70.53 m、C 看到 71.17 m，最近快照位置差 0、时钟差 0，服务端日志只有启动行。
 - 未改 `server.js`，未跑构建以外的性能基准，未降低画质。
+- 合并与线上：`feworker/roster-check` 快进合并到 `main`（`2cb452d`）并推送，GitHub Pages 构建完成后，`node scripts/selfcheck.mjs --url https://feworker.github.io/pine-ridge-valley/ --tag pages5v5` 退出码 0、`problems=[]`；行驶状态 5 友 5 敌、总计 10 辆，出生 `validPoses=true`、`overlaps=[]`、`tags=10`。合并后在 `main` 上再连续构建两次，工作区无差异。
 
 ### 本轮未验证
 
