@@ -44,6 +44,10 @@ try {
     await sleep(120);
     const actual = await page.evaluate('choice.num');
     if (actual !== n) summary.problems.push(`choose ${n} -> ${actual}`);
+    const formation = await page.evaluate(`(()=>{const r=soloRoster(fleet[${n}]);return {length:r.length,player:r[0]?.car,
+      mirrored:r.every((p,i)=>p.team===i%2&&fleet[p.car].kind===fleet[r[Math.floor(i/2)*2].car].kind)}})()`);
+    if (formation.length !== 10 || formation.player !== n || !formation.mirrored)
+      summary.problems.push(`solo formation ${n}: ${JSON.stringify(formation)}`);
     summary.cars.push(n);
   }
   // Restore a medium default for comparable battle behavior.
@@ -69,13 +73,29 @@ try {
     await page.evaluate(`selectedMap=${map};startBattle(null)`);
     await page.waitFor(`home===false && player && player.hp>0 && document.getElementById('countdown').hidden`, `battle ${map}`, 240000);
     await sleep(1500);
+    const spawn = await page.evaluate(`(()=>{
+      const poses=tanks.map(t=>({id:t.id,team:t.team,car:t.spec.num,x:t.x,z:t.z,a:t.a,hp:t.hp}));
+      const overlaps=[];
+      for(let i=0;i<tanks.length;i++)for(let j=i+1;j<tanks.length;j++)if(overlap(tanks[i],tanks[j]))overlaps.push([i,j]);
+      return {validPoses:tanks.every(t=>Number.isFinite(t.x)&&Number.isFinite(t.z)&&Math.abs(t.x)<=360&&Math.abs(t.z)<=360&&fits(t,t.x,t.z,t.a)),
+        overlaps,poses};
+    })()`);
     await page.key('rawKeyDown', 'KeyW');
     await sleep(700);
     await page.key('keyUp', 'KeyW');
     await sleep(500);
-    const info = await page.evaluate(`({map:mapId,enemies:living(),allies:livingAllies(),hp:player.hp,speed:+player.speed.toFixed(2),modal,scope:game.scope})`);
+    const info = await page.evaluate(`(()=>{
+      return {map:mapId,enemies:living(),allies:livingAllies(),total:tanks.length,alive:tanks.filter(t=>t.hp>0).length,
+        hp:player.hp,speed:+player.speed.toFixed(2),modal,scope:game.scope,tags:tags.length,
+        mirrored:tanks.every((t,i)=>t.spec.kind===tanks[Math.floor(i/2)*2].spec.kind&&t.team===i%2)};
+    })()`);
+    info.spawn = spawn;
     summary.battles.push(info);
     if (info.map !== map) summary.problems.push(`battle map ${map} -> ${info.map}`);
+    if (info.allies !== 5 || info.enemies !== 5 || info.total !== 10 || info.alive !== 10 || info.hp <= 0 || info.modal)
+      summary.problems.push(`battle ${map} roster/state failed: ${JSON.stringify({allies:info.allies,enemies:info.enemies,total:info.total,alive:info.alive,hp:info.hp,modal:info.modal})}`);
+    if (!info.mirrored || !spawn.validPoses || spawn.overlaps.length || spawn.poses.length !== 10 || info.tags !== 10)
+      summary.problems.push(`battle ${map} spawn/formation failed: ${JSON.stringify({mirrored:info.mirrored,...spawn,tags:info.tags})}`);
     await page.evaluate(`goHome(false)`);
     await page.waitFor(`home===true && document.getElementById('garage').hidden===false`, `return ${map}`, 120000);
     await sleep(500);

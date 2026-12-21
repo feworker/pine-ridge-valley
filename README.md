@@ -60,7 +60,7 @@ node scripts/build.mjs
 
 ### 玩法
 
-- **模式**：团队歼灭，击毁全部敌车获胜。单人是 3 对 3（两名电脑队友）；联机房间 2–6 辆，自动分队，房主可加电脑。
+- **模式**：团队歼灭，击毁全部敌车获胜。单人是 5 对 5（玩家 + 四名电脑队友，双方五类出战位置按同种类一一对应）；六张地图各有 10 个团队出生点。联机房间仍为 2–6 辆，自动分队，房主可加电脑，沿用每图前 6 个出生点。
 - **车库**：6 个车系 × 4 个类型，共 24 辆。每辆有耐久、速度、单发伤害、装填、转向、炮塔转速、起步、弹速、隐蔽、观察半径 10 项参数，另有防护评分。
   - 中国：M3A3 轻骑、M4A4 远征、IS-2 铁锤、M10 狼獾
   - 美国：M24 霞飞、M4A3 谢尔曼、M26 潘兴、M7 牧师
@@ -133,11 +133,12 @@ assets/                     431 个哈希资源 + 工坊 .bin + manifest.json
 reference/index.original.html  不可修改的单文件原版
 server.js                   Node 房间与静态服务（页面、/assets/、/health、/room）
 scripts/build.mjs           从原版生成多文件页面和资源
+scripts/solo-5v5.mjs        带唯一命中断言的单人 5 对 5 构建补丁
 scripts/staticserve.mjs     无依赖静态 HTTP 服务
 scripts/extract-server.mjs  从原版/生成页面提取房间服务代码
 scripts/cdp.mjs             Chrome DevTools Protocol 小客户端
-scripts/selfcheck.mjs       单人流程与四张截图
-scripts/traverse.mjs        车辆、地图、语言、战斗和全资源遍历
+scripts/selfcheck.mjs       单人流程、5 对 5 状态与四张截图（原版对照可加 --expect-roster 3）
+scripts/traverse.mjs        车辆、地图、语言、5 对 5 出生和全资源遍历
 scripts/prompts.mjs         file:// 与联机失败提示检查
 scripts/roomcheck.mjs       房间同步、开火和输入包检查
 scripts/servercheck.mjs     服务端静态、缓存、压缩、建房和按需地图检查
