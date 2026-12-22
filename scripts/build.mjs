@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { patchSolo5v5 } from './solo-5v5.mjs';
+import { patchSolo6v6 } from './solo-6v6.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const source = readFileSync(join(root, 'reference/index.original.html'), 'utf8');
@@ -56,10 +56,10 @@ function fetchAudioBytes(url){
 `;
 html = html.replace('const scoreData={', audioHelper + 'const scoreData={');
 
-// Solo battles use five mirrored vehicle pairs. This patch only changes local
+// Solo battles use six mirrored vehicle pairs. This patch only changes local
 // roster/UI data and appended spawn points; the online 2–6 player rules remain
 // in the original room protocol. All replacements are assertion-checked.
-html = patchSolo5v5(html);
+html = patchSolo6v6(html);
 
 // Asset URLs are only consumed by CSS, image src, TextureLoader, or audio fetch.
 // Keep a central async decoder and retain the original URL-keyed cache semantics.
