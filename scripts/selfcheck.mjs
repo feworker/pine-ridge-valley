@@ -14,7 +14,7 @@ const flag = (name, fallback) => { const i = args.indexOf('--' + name); return i
 const url = flag('url', pathToFileURL(join(root, 'index.html')).href);
 const outDir = resolve(flag('out', join(root, 'shots')));
 const tag = flag('tag', 'local');
-const expectedRoster = Number(flag('expect-roster', 5));
+const expectedRoster = Number(flag('expect-roster', 6));
 if (!Number.isInteger(expectedRoster) || expectedRoster < 1) throw new Error('--expect-roster must be a positive integer');
 mkdirSync(outDir, { recursive: true });
 
@@ -46,8 +46,8 @@ try {
   summary.drive = await page.evaluate(`({elapsed:+game.elapsed.toFixed(2),speed:+player.speed.toFixed(2),hp:player.hp,allies:livingAllies(),enemies:living(),total:tanks.length,playerCar:player.spec.num,mirrored:tanks.every((t,i)=>t.spec.kind===tanks[Math.floor(i/2)*2].spec.kind),yaw:+game.yaw.toFixed(3),modal})`);
   if (summary.drive.allies !== expectedRoster || summary.drive.enemies !== expectedRoster || summary.drive.total !== expectedRoster * 2)
     page.problems.push(`roster expected ${expectedRoster} per side, got ${summary.drive.allies}/${summary.drive.enemies} of ${summary.drive.total}`);
-  if (expectedRoster === 5 && (!summary.drive.mirrored || summary.drive.playerCar !== 1 || !summary.spawn.validPoses || summary.spawn.overlaps.length || summary.spawn.tags !== 10 || summary.spawn.tagSlots !== 9))
-    page.problems.push(`5v5 battle invariant failed: ${JSON.stringify({drive:summary.drive,spawn:summary.spawn})}`);
+  if (expectedRoster === 6 && (!summary.drive.mirrored || summary.drive.playerCar !== 1 || !summary.spawn.validPoses || summary.spawn.overlaps.length || summary.spawn.tags !== 12 || summary.spawn.tagSlots !== 11))
+    page.problems.push(`6v6 battle invariant failed: ${JSON.stringify({drive:summary.drive,spawn:summary.spawn})}`);
   await shot('battle-drive');
 
   await page.key('rawKeyDown', 'ShiftLeft');

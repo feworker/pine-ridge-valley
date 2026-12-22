@@ -33,7 +33,7 @@
 node scripts/build.mjs
 ```
 
-构建只读 `reference/index.original.html`，校验其 SHA-256，解码 431 个 data URI 和 1 个工坊环境 base64 数据块，然后：
+构建只读 `reference/index.original.html`，校验其 SHA-256，解码 431 个 data URI 和 1 个工坊环境 base64 数据块，应用带唯一命中断言的单人 6 对 6 补丁，然后：
 
 - 将资源写入 `assets/<内容 SHA-256 前 16 位>.<扩展名>`；
 - 在生成的 `index.html` 中把 data URI 机械替换为相对 URL；
@@ -60,7 +60,7 @@ node scripts/build.mjs
 
 ### 玩法
 
-- **模式**：团队歼灭，击毁全部敌车获胜。单人是 5 对 5（玩家 + 四名电脑队友，双方五类出战位置按同种类一一对应）；六张地图各有 10 个团队出生点。联机房间仍为 2–6 辆，自动分队，房主可加电脑，沿用每图前 6 个出生点。
+- **模式**：团队歼灭，击毁全部敌车获胜。单人是 6 对 6（玩家 + 五名电脑队友，双方六个出战位置按同种类一一对应；类别序列为 `[所选, 支援一, 支援二, 所选, 支援一, 支援二]`，对应 12 辆车）；六张地图各有 12 个单人出生点。联机房间仍为 2–6 辆，自动分队，房主可加电脑，沿用每图前 6 个出生点。
 - **车库**：6 个车系 × 4 个类型，共 24 辆。每辆有耐久、速度、单发伤害、装填、转向、炮塔转速、起步、弹速、隐蔽、观察半径 10 项参数，另有防护评分。
   - 中国：M3A3 轻骑、M4A4 远征、IS-2 铁锤、M10 狼獾
   - 美国：M24 霞飞、M4A3 谢尔曼、M26 潘兴、M7 牧师
@@ -107,7 +107,7 @@ node scripts/selfcheck.mjs --url http://127.0.0.1:12481/ --tag multi
 node scripts/selfcheck.mjs --url file://$PWD/reference/index.original.html --tag original
 node scripts/imgdiff.mjs shots/original-garage.png shots/multi-garage.png
 
-# 3. 24 辆车、6 张地图、5 种语音、每图一局、全部资源解码审计
+# 3. 24 辆车、6 张地图、5 种语音、每图一局、12 车出生和全部资源解码审计
 node scripts/traverse.mjs --port 12481
 
 # 4. file:// 与静态托管联机失败提示
@@ -133,12 +133,12 @@ assets/                     431 个哈希资源 + 工坊 .bin + manifest.json
 reference/index.original.html  不可修改的单文件原版
 server.js                   Node 房间与静态服务（页面、/assets/、/health、/room）
 scripts/build.mjs           从原版生成多文件页面和资源
-scripts/solo-5v5.mjs        带唯一命中断言的单人 5 对 5 构建补丁
+scripts/solo-6v6.mjs        带唯一命中断言的单人 6 对 6 构建补丁
 scripts/staticserve.mjs     无依赖静态 HTTP 服务
 scripts/extract-server.mjs  从原版/生成页面提取房间服务代码
 scripts/cdp.mjs             Chrome DevTools Protocol 小客户端
-scripts/selfcheck.mjs       单人流程、5 对 5 状态与四张截图（原版对照可加 --expect-roster 3）
-scripts/traverse.mjs        车辆、地图、语言、5 对 5 出生和全资源遍历
+scripts/selfcheck.mjs       单人流程、6 对 6 状态与四张截图（原版对照可加 --expect-roster 3）
+scripts/traverse.mjs        车辆、地图、语言、6 对 6 出生和全资源遍历
 scripts/prompts.mjs         file:// 与联机失败提示检查
 scripts/roomcheck.mjs       房间同步、开火和输入包检查
 scripts/servercheck.mjs     服务端静态、缓存、压缩、建房和按需地图检查

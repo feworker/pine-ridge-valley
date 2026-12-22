@@ -45,9 +45,15 @@ try {
     const actual = await page.evaluate('choice.num');
     if (actual !== n) summary.problems.push(`choose ${n} -> ${actual}`);
     const formation = await page.evaluate(`(()=>{const r=soloRoster(fleet[${n}]);return {length:r.length,player:r[0]?.car,
+      teams:r.map(p=>p.team),cars:r.map(p=>p.car),
       mirrored:r.every((p,i)=>p.team===i%2&&fleet[p.car].kind===fleet[r[Math.floor(i/2)*2].car].kind)}})()`);
-    if (formation.length !== 10 || formation.player !== n || !formation.mirrored)
-      summary.problems.push(`solo formation ${n}: ${JSON.stringify(formation)}`);
+    const support = n % 4 === 0 ? [1, 2] : n % 4 === 2 ? [0, 1] : [0, 2];
+    const kinds = [n % 4, ...support, n % 4, ...support];
+    const expectedCars = Array.from({ length: 12 }, (_, i) => ((Math.floor(n / 4) + i) % 6) * 4 + kinds[Math.floor(i / 2)]);
+    if (formation.length !== 12 || formation.player !== n || !formation.mirrored ||
+        JSON.stringify(formation.teams) !== JSON.stringify(Array.from({ length: 12 }, (_, i) => i % 2)) ||
+        JSON.stringify(formation.cars) !== JSON.stringify(expectedCars))
+      summary.problems.push(`solo formation ${n}: ${JSON.stringify(formation)} expected cars ${JSON.stringify(expectedCars)}`);
     summary.cars.push(n);
   }
   // Restore a medium default for comparable battle behavior.
@@ -77,8 +83,18 @@ try {
       const poses=tanks.map(t=>({id:t.id,team:t.team,car:t.spec.num,x:t.x,z:t.z,a:t.a,hp:t.hp}));
       const overlaps=[];
       for(let i=0;i<tanks.length;i++)for(let j=i+1;j<tanks.length;j++)if(overlap(tanks[i],tanks[j]))overlaps.push([i,j]);
+      const points=spawnRing(12),blocked=[],rosterOverlaps=[];
+      for(const spec of fleet){
+        const proxies=soloRoster(spec).map((p,i)=>{
+          const [x,z,a]=points[i];
+          return {w:fleet[p.car].size.w,d:fleet[p.car].size.d,x,z,a,c:Math.cos(a),s:Math.sin(a),group:[]};
+        });
+        proxies.forEach((t,i)=>{if(!fits(t,t.x,t.z,t.a))blocked.push([spec.num,i])});
+        for(let i=0;i<proxies.length;i++)for(let j=i+1;j<proxies.length;j++)
+          if(overlap(proxies[i],proxies[j]))rosterOverlaps.push([spec.num,i,j]);
+      }
       return {validPoses:tanks.every(t=>Number.isFinite(t.x)&&Number.isFinite(t.z)&&Math.abs(t.x)<=360&&Math.abs(t.z)<=360&&fits(t,t.x,t.z,t.a)),
-        overlaps,poses};
+        overlaps,blocked,rosterOverlaps,tagSlots:tags.filter(Boolean).length,poses};
     })()`);
     await page.key('rawKeyDown', 'KeyW');
     await sleep(700);
@@ -92,9 +108,9 @@ try {
     info.spawn = spawn;
     summary.battles.push(info);
     if (info.map !== map) summary.problems.push(`battle map ${map} -> ${info.map}`);
-    if (info.allies !== 5 || info.enemies !== 5 || info.total !== 10 || info.alive !== 10 || info.hp <= 0 || info.modal)
+    if (info.allies !== 6 || info.enemies !== 6 || info.total !== 12 || info.alive !== 12 || info.hp <= 0 || info.modal)
       summary.problems.push(`battle ${map} roster/state failed: ${JSON.stringify({allies:info.allies,enemies:info.enemies,total:info.total,alive:info.alive,hp:info.hp,modal:info.modal})}`);
-    if (!info.mirrored || !spawn.validPoses || spawn.overlaps.length || spawn.poses.length !== 10 || info.tags !== 10)
+    if (!info.mirrored || !spawn.validPoses || spawn.overlaps.length || spawn.blocked.length || spawn.rosterOverlaps.length || spawn.tagSlots !== 11 || spawn.poses.length !== 12 || info.tags !== 12)
       summary.problems.push(`battle ${map} spawn/formation failed: ${JSON.stringify({mirrored:info.mirrored,...spawn,tags:info.tags})}`);
     await page.evaluate(`goHome(false)`);
     await page.waitFor(`home===true && document.getElementById('garage').hidden===false`, `return ${map}`, 120000);
