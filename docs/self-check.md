@@ -154,7 +154,8 @@
 - `node scripts/traverse.mjs --url http://127.0.0.1:12481/`：退出码 0，`problems=[]`；24 辆车的完整编队公式、5 种语言、6 张地图通过。每图开局均为 6 友 6 敌、12/12 存活、玩家 HP 1250、无弹窗、`tags=12`、`tagSlots=11`、同位置车号配对、`fits=true`、实际车辆两两重叠 0；全部 24 种选择的 `blocked=[]`、`rosterOverlaps=[]`。75 张图片解码成功，356/356 个 MP3 解码成功，431 个 data URI 资源均有请求，`failed=[]`、缺失列表为空；工坊 `.bin` 不在这 431 项请求账本内，车库环境加载和车库像素基线正常。
 - `node scripts/prompts.mjs --url http://127.0.0.1:12481/`：退出码 0，`problems=[]`，file:// 警告和静态托管房间失败提示保持原文。`node scripts/servercheck.mjs`：12/12 项通过，`ok=true`，首图按需构建约 179 ms。
 - `node scripts/roomcheck.mjs --port 12520`：退出码 0，`problems=[]`；三人大厅仍为 A/B/C 与 team 0/1/0，准备、开战、移动同步和开火成功；A 前进 72.64 m、C 看到 72.64 m，最近快照位置差 0、绘制位置差 0、时钟差 0，三页各收到 348 个快照处理样本，服务端日志只有启动行。
-- 未改 `server.js`、画质参数或其他战斗规则，未跑构建以外的性能基准，未合并 `main`、推送或部署。
+- 未改 `server.js`、画质参数或其他战斗规则，未跑构建以外的性能基准。
+- 合并与线上：`feworker/roster-6v6` 快进合并到 `main`（`bfd1edf`）并推送，GitHub Pages 构建完成后，`node scripts/selfcheck.mjs --url https://feworker.github.io/pine-ridge-valley/ --tag pages6v6` 退出码 0、`problems=[]`；行驶状态 6 友 6 敌、总计 12 辆、同位置配对，出生 `validPoses=true`、`overlaps=[]`、`tags=12`、`tagSlots=11`。合并后在 `main` 上再连续构建两次，工作区无差异，生成 HTML 的 SHA-256 与分支上的一致。
 
 ### 本轮未验证
 
